@@ -6,8 +6,9 @@ const PADDLE_W: f32 = 12.0;
 const PADDLE_H: f32 = 80.0;
 const BALL_SIZE: f32 = 12.0;
 const PADDLE_OFFSET: f32 = 20.0;
-const PADDLE_SPEED: f32 = 400.0; // pixels per second
+const PADDLE_SPEED: f32 = 400.0;
 const WIN_SCORE: u32 = 5;
+const MAX_SPEED: f32 = 800.0;
 
 struct Paddle<'a> {
     rect: Rect,
@@ -39,11 +40,9 @@ impl<'a> Paddle<'a> {
         if is_key_down(going_down_key) {
             self.rect.y += PADDLE_SPEED * dt;
         }
-
         if is_key_down(going_up_key) {
             self.rect.y -= PADDLE_SPEED * dt;
         }
-
         self.rect.y = clamp(self.rect.y, 0.0, WINDOW_H - PADDLE_H);
     }
 }
@@ -52,10 +51,13 @@ struct Ball {
     rect: Rect,
     vel: Vec2,
     texture: Texture2D,
+    initial_speed: f32,
 }
 
 impl Ball {
     fn new(texture: Texture2D) -> Self {
+        let initial_speed = 425.0;
+        let angle = 45.0_f32.to_radians();
         Self {
             rect: Rect::new(
                 WINDOW_W / 2.0 - BALL_SIZE / 2.0,
@@ -63,8 +65,9 @@ impl Ball {
                 BALL_SIZE,
                 BALL_SIZE,
             ),
-            vel: Vec2::new(300.0, 220.0),
+            vel: Vec2::new(initial_speed * angle.cos(), initial_speed * angle.sin()),
             texture,
+            initial_speed,
         }
     }
 
@@ -85,12 +88,10 @@ impl Ball {
         self.rect.x += self.vel.x * dt;
         self.rect.y += self.vel.y * dt;
 
-        // bounce off top wall
         if self.rect.y < 0.0 {
             self.rect.y = 0.0;
             self.vel.y = self.vel.y.abs();
         }
-        // bounce off bottom wall
         if self.rect.y + self.rect.h > WINDOW_H {
             self.rect.y = WINDOW_H - self.rect.h;
             self.vel.y = -self.vel.y.abs();
@@ -99,26 +100,31 @@ impl Ball {
 
     fn check_paddles(&mut self, left: &Paddle, right: &Paddle) {
         if self.rect.overlaps(&left.rect) {
-            self.rect.x = left.rect.x + left.rect.w; // push ball out
+            self.rect.x = left.rect.x + left.rect.w;
             self.vel.x = self.vel.x.abs();
         }
-
         if self.rect.overlaps(&right.rect) {
             self.vel.x = -self.vel.x.abs();
-            self.rect.x = right.rect.x - self.rect.w; // push ball out
+            self.rect.x = right.rect.x - self.rect.w;
         }
     }
 
-    fn reset(&mut self) {
+    fn increase_speed(&mut self) {
+        let current_speed = self.vel.length();
+        let new_speed = (current_speed * 1.1).min(MAX_SPEED);
+        if new_speed > current_speed {
+            self.vel = self.vel.normalize() * new_speed;
+        }
+    }
+
+    fn reset(&mut self, x_dir: f32) {
         self.rect.x = WINDOW_W / 2.0 - BALL_SIZE / 2.0;
         self.rect.y = WINDOW_H / 2.0 - BALL_SIZE / 2.0;
-    }
-}
-
-fn window_conf() -> Conf {
-    Conf {
-        window_title: "Pong".to_owned(),
-        ..Conf::default()
+        let angle = 45.0_f32.to_radians();
+        self.vel = Vec2::new(
+            x_dir * self.initial_speed * angle.cos(),
+            self.initial_speed * angle.sin(),
+        );
     }
 }
 
@@ -128,6 +134,13 @@ fn draw_centre_line() {
         draw_line(WINDOW_W / 2.0, y, WINDOW_W / 2.0, y + 15.0, 2.0, DARKGRAY);
         y += 25.0;
     }
+}
+
+#[derive(PartialEq)]
+enum ScoreEvent {
+    None,
+    LeftScored,
+    RightScored,
 }
 
 struct Score {
@@ -141,11 +154,6 @@ impl Default for Score {
     }
 }
 
-enum GameState {
-    Playing,
-    GameOver,
-}
-
 impl Score {
     fn draw(&self) {
         let text = format!("{}   {}", self.left, self.right);
@@ -153,20 +161,25 @@ impl Score {
         draw_text(&text, WINDOW_W / 2.0 - dims.width / 2.0, 48.0, 48.0, WHITE);
     }
 
-    fn update(&mut self, ball: &Ball) -> bool {
+    fn update(&mut self, ball: &Ball) -> ScoreEvent {
         let left_exit = ball.rect.x + ball.rect.w < 0.0;
         let right_exit = ball.rect.x > WINDOW_W;
 
         if left_exit {
             self.right += 1;
-        }
-
-        if right_exit {
+            ScoreEvent::RightScored
+        } else if right_exit {
             self.left += 1;
+            ScoreEvent::LeftScored
+        } else {
+            ScoreEvent::None
         }
-
-        left_exit || right_exit
     }
+}
+
+enum GameState {
+    Playing,
+    GameOver,
 }
 
 // fn find_larger<'a>(str1: &'a String, str2: &'a String) -> &'a String {
@@ -198,17 +211,25 @@ impl Score {
 //     println!("{output}");
 // }
 
+fn window_conf() -> Conf {
+    Conf {
+        window_title: "Pong".to_owned(),
+        ..Conf::default()
+    }
+}
+
 #[macroquad::main(window_conf)]
 async fn main() {
-    /* Run the game loop, stepping the simulation once per frame. */
+    let ball_texture = load_texture("assets/ball.png").await.unwrap();
+    let paddle_texture = load_texture("assets/paddle.png").await.unwrap();
+
     let mut score = Score::default();
     let mut game_state = GameState::Playing;
     let mut winner = "";
-    let ball_texture = load_texture("assets/ball.png").await.unwrap();
-    let paddle_texture = load_texture("assets/paddle.png").await.unwrap();
     let mut ball = Ball::new(ball_texture);
     let mut left = Paddle::new(PADDLE_OFFSET, &paddle_texture);
     let mut right = Paddle::new(WINDOW_W - PADDLE_W - PADDLE_OFFSET, &paddle_texture);
+
     loop {
         let dt = get_frame_time();
 
@@ -221,8 +242,17 @@ async fn main() {
                 right.update(dt, KeyCode::Up, KeyCode::Down);
                 ball.update(dt);
                 ball.check_paddles(&left, &right);
-                if score.update(&ball) {
-                    ball.reset();
+
+                let event = score.update(&ball);
+                if event != ScoreEvent::None {
+                    ball.increase_speed();
+
+                    match event {
+                        ScoreEvent::LeftScored => ball.reset(1.0),
+                        ScoreEvent::RightScored => ball.reset(-1.0),
+                        _ => {}
+                    }
+
                     if score.left >= WIN_SCORE {
                         winner = "Left player wins!";
                         game_state = GameState::GameOver;
@@ -259,7 +289,7 @@ async fn main() {
 
                 if is_key_pressed(KeyCode::R) {
                     score = Score::default();
-                    ball.reset();
+                    ball.reset(1.0);
                     left = Paddle::new(PADDLE_OFFSET, &paddle_texture);
                     right = Paddle::new(WINDOW_W - PADDLE_OFFSET - PADDLE_W, &paddle_texture);
                     game_state = GameState::Playing;
@@ -270,4 +300,3 @@ async fn main() {
         next_frame().await;
     }
 }
- 
