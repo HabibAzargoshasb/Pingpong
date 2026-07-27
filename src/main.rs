@@ -14,6 +14,7 @@ const WIN_SCORE: u32 = 5;
 const MAX_SPEED: f32 = 800.0;
 const MAX_BOUNCE_ANGLE: f32 = 60.0;
 const COUNTDOWN_DURATION: f32 = 3.0;
+const MIN_PADLLE_HIEGHT: f32 = 20.0;
 
 struct Ball {
     rect: Rect,
@@ -260,8 +261,14 @@ async fn main() {
                     ball.increase_speed();
 
                     match event {
-                        ScoreEvent::LeftScored => ball.reset(1.0),
-                        ScoreEvent::RightScored => ball.reset(-1.0),
+                        ScoreEvent::LeftScored => {
+                            ball.reset(1.0);
+                            right.decreasing();
+                        }
+                        ScoreEvent::RightScored => {
+                            ball.reset(-1.0);
+                            left.decreasing();
+                        }
                         _ => {}
                     }
 

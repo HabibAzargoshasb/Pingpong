@@ -1,5 +1,5 @@
+use crate::{MIN_PADLLE_HIEGHT, PADDLE_H, PADDLE_SPEED, PADDLE_W, WINDOW_H};
 use macroquad::prelude::*;
-use crate::{WINDOW_H, PADDLE_W, PADDLE_H, PADDLE_SPEED};
 
 const AI_DEAD_ZONE: f32 = 6.0;
 
@@ -12,6 +12,7 @@ pub struct Paddle<'a> {
     pub rect: Rect,
     pub texture: &'a Texture2D,
     pub controller: Controller,
+    pub org_hiegth: f32,
 }
 
 impl<'a> Paddle<'a> {
@@ -20,6 +21,7 @@ impl<'a> Paddle<'a> {
             rect: Rect::new(x, WINDOW_H / 2.0 - PADDLE_H / 2.0, PADDLE_W, PADDLE_H),
             texture,
             controller,
+            org_hiegth: PADDLE_H,
         }
     }
 
@@ -56,6 +58,13 @@ impl<'a> Paddle<'a> {
                 }
             }
         }
-        self.rect.y = clamp(self.rect.y, 0.0, WINDOW_H - PADDLE_H);
+        self.rect.y = clamp(self.rect.y, 0.0, WINDOW_H - self.rect.h);
+    }
+
+    pub fn decreasing(&mut self) {
+        let new_h = (self.rect.h * 0.8).max(MIN_PADLLE_HIEGHT);
+        let diff = self.rect.h - new_h;
+        self.rect.y += diff / 2.0;
+        self.rect.h = new_h;
     }
 }
