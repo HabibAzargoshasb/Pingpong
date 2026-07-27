@@ -12,6 +12,7 @@ const PADDLE_OFFSET: f32 = 20.0;
 pub const PADDLE_SPEED: f32 = 400.0;
 const WIN_SCORE: u32 = 5;
 const MAX_SPEED: f32 = 800.0;
+const MAX_BOUNCE_ANGLE: f32 = 60.0;
 
 struct Ball {
     rect: Rect,
@@ -67,11 +68,11 @@ impl Ball {
     fn check_paddles(&mut self, left: &Paddle, right: &Paddle) {
         if self.rect.overlaps(&left.rect) {
             self.rect.x = left.rect.x + left.rect.w;
-            self.vel.x = self.vel.x.abs();
+            self.bounce_angle(left, true);
         }
         if self.rect.overlaps(&right.rect) {
-            self.vel.x = -self.vel.x.abs();
             self.rect.x = right.rect.x - self.rect.w;
+            self.bounce_angle(right, false);
         }
     }
 
@@ -91,6 +92,19 @@ impl Ball {
             x_dir * self.initial_speed * angle.cos(),
             self.initial_speed * angle.sin(),
         );
+    }
+    fn bounce_angle(&mut self, paddle: &Paddle, going_right: bool) {
+        let ball_center = self.rect.y + self.rect.h / 2.0;
+        let paddle_center = paddle.rect.y + paddle.rect.h / 2.0;
+        let normalized = clamp(
+            (ball_center - paddle_center) / (paddle.rect.h / 2.0),
+            -1.0,
+            1.0,
+        );
+        let angle = normalized * MAX_BOUNCE_ANGLE.to_radians();
+        let speed = self.vel.length();
+        let x_dir = if going_right { 1.0 } else { -1.0 };
+        self.vel = Vec2::new(x_dir * speed * angle.cos(), speed * angle.sin());
     }
 }
 
@@ -175,7 +189,7 @@ async fn main() {
     let mut right = Paddle::new(
         WINDOW_W - PADDLE_W - PADDLE_OFFSET,
         &paddle_texture,
-        Controller::Ai { speed: 250.0 },
+        Controller::Ai { speed: 300.0 },
     );
 
     loop {
@@ -249,7 +263,7 @@ async fn main() {
                     right = Paddle::new(
                         WINDOW_W - PADDLE_OFFSET - PADDLE_W,
                         &paddle_texture,
-                        Controller::Ai { speed: 250.0 },
+                        Controller::Ai { speed: 300.0 },
                     );
                     game_state = GameState::Playing;
                 }
