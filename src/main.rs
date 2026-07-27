@@ -13,6 +13,7 @@ pub const PADDLE_SPEED: f32 = 400.0;
 const WIN_SCORE: u32 = 5;
 const MAX_SPEED: f32 = 800.0;
 const MAX_BOUNCE_ANGLE: f32 = 60.0;
+const COUNTDOWN_DURATION: f32 = 3.0;
 
 struct Ball {
     rect: Rect,
@@ -158,6 +159,7 @@ impl Score {
 }
 
 enum GameState {
+    Countdown { timer: f32, last_display: i32 },
     Playing,
     GameOver,
 }
@@ -175,7 +177,10 @@ async fn main() {
     let paddle_texture = load_texture("assets/paddle.png").await.unwrap();
 
     let mut score = Score::default();
-    let mut game_state = GameState::Playing;
+    let mut game_state = GameState::Countdown {
+        timer: COUNTDOWN_DURATION,
+        last_display: 4,
+    };
     let mut winner = "";
     let mut ball = Ball::new(ball_texture);
     let mut left = Paddle::new(
@@ -196,6 +201,51 @@ async fn main() {
         let dt = get_frame_time();
 
         match game_state {
+            GameState::Countdown {
+                timer,
+                last_display,
+            } => {
+                clear_background(BLACK);
+                draw_centre_line();
+
+                left.draw();
+                right.draw();
+                ball.draw();
+                score.draw();
+
+                let new_timer = timer - dt;
+                let display = (new_timer.ceil() as i32).max(0);
+
+                if display != last_display && display > 0 {
+                    let text = display.to_string();
+                    let dims = measure_text(&text, None, 72, 1.0);
+                    draw_text(
+                        &text,
+                        WINDOW_W / 2.0 - dims.width / 2.0,
+                        WINDOW_H / 2.0 + 24.0,
+                        72.0,
+                        WHITE,
+                    );
+                } else if display == 0 {
+                    let text = "GO!";
+                    let dims = measure_text(text, None, 72, 1.0);
+                    draw_text(
+                        text,
+                        WINDOW_W / 2.0 - dims.width / 2.0,
+                        WINDOW_H / 2.0 + 24.0,
+                        72.0,
+                        GREEN,
+                    );
+                }
+                if new_timer <= 0.0 {
+                    game_state = GameState::Playing;
+                } else {
+                    game_state = GameState::Countdown {
+                        timer: new_timer,
+                        last_display: display,
+                    };
+                }
+            }
             GameState::Playing => {
                 clear_background(BLACK);
                 draw_centre_line();
@@ -221,6 +271,11 @@ async fn main() {
                     } else if score.right >= WIN_SCORE {
                         winner = "Right player wins!";
                         game_state = GameState::GameOver;
+                    } else {
+                        game_state = GameState::Countdown {
+                            timer: COUNTDOWN_DURATION,
+                            last_display: 4,
+                        };
                     }
                 }
 
@@ -265,7 +320,10 @@ async fn main() {
                         &paddle_texture,
                         Controller::Ai { speed: 300.0 },
                     );
-                    game_state = GameState::Playing;
+                    game_state = GameState::Countdown {
+                        timer: COUNTDOWN_DURATION,
+                        last_display: 4,
+                    };
                 }
             }
         }
