@@ -1,51 +1,17 @@
 use macroquad::prelude::*;
 
-const WINDOW_W: f32 = 800.0;
-const WINDOW_H: f32 = 600.0;
-const PADDLE_W: f32 = 12.0;
-const PADDLE_H: f32 = 80.0;
+mod paddle;
+use paddle::{Controller, Paddle};
+
+pub const WINDOW_W: f32 = 800.0;
+pub const WINDOW_H: f32 = 600.0;
+pub const PADDLE_W: f32 = 12.0;
+pub const PADDLE_H: f32 = 80.0;
 const BALL_SIZE: f32 = 12.0;
 const PADDLE_OFFSET: f32 = 20.0;
-const PADDLE_SPEED: f32 = 400.0;
+pub const PADDLE_SPEED: f32 = 400.0;
 const WIN_SCORE: u32 = 5;
 const MAX_SPEED: f32 = 800.0;
-
-struct Paddle<'a> {
-    rect: Rect,
-    texture: &'a Texture2D,
-}
-
-impl<'a> Paddle<'a> {
-    fn new(x: f32, texture: &'a Texture2D) -> Self {
-        Self {
-            rect: Rect::new(x, WINDOW_H / 2.0 - PADDLE_H / 2.0, PADDLE_W, PADDLE_H),
-            texture,
-        }
-    }
-
-    fn draw(&self) {
-        draw_texture_ex(
-            &self.texture,
-            self.rect.x,
-            self.rect.y,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(Vec2::new(self.rect.w, self.rect.h)),
-                ..Default::default()
-            },
-        );
-    }
-
-    fn update(&mut self, dt: f32, going_up_key: KeyCode, going_down_key: KeyCode) {
-        if is_key_down(going_down_key) {
-            self.rect.y += PADDLE_SPEED * dt;
-        }
-        if is_key_down(going_up_key) {
-            self.rect.y -= PADDLE_SPEED * dt;
-        }
-        self.rect.y = clamp(self.rect.y, 0.0, WINDOW_H - PADDLE_H);
-    }
-}
 
 struct Ball {
     rect: Rect,
@@ -182,35 +148,6 @@ enum GameState {
     GameOver,
 }
 
-// fn find_larger<'a>(str1: &'a String, str2: &'a String) -> &'a String {
-//     if str1.len() > str2.len() { str1 } else { str2 }
-// }
-
-// fn always_ref_first<'a>(str1: &'a String, _str2: &String) -> &'a String {
-//     // processing
-//     str1
-// }
-
-// fn always_ref_second<'a>(str1: &String, str2: &'a String) -> &'a String {
-//     // processing
-//     str2
-// }
-
-// // "    salam" => "salam"
-// fn trim(str1: &String) -> &String {
-//     todo!()
-// }
-
-// fn main() {
-//     let str1 = "salamaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
-//     let output;
-//     {
-//         let str2 = "salamaaaaaam".to_string();
-//         output = find_larger(&str1, &str2);
-//     }
-//     println!("{output}");
-// }
-
 fn window_conf() -> Conf {
     Conf {
         window_title: "Pong".to_owned(),
@@ -227,8 +164,19 @@ async fn main() {
     let mut game_state = GameState::Playing;
     let mut winner = "";
     let mut ball = Ball::new(ball_texture);
-    let mut left = Paddle::new(PADDLE_OFFSET, &paddle_texture);
-    let mut right = Paddle::new(WINDOW_W - PADDLE_W - PADDLE_OFFSET, &paddle_texture);
+    let mut left = Paddle::new(
+        PADDLE_OFFSET,
+        &paddle_texture,
+        Controller::Human {
+            up: KeyCode::W,
+            down: KeyCode::S,
+        },
+    );
+    let mut right = Paddle::new(
+        WINDOW_W - PADDLE_W - PADDLE_OFFSET,
+        &paddle_texture,
+        Controller::Ai { speed: 250.0 },
+    );
 
     loop {
         let dt = get_frame_time();
@@ -238,8 +186,8 @@ async fn main() {
                 clear_background(BLACK);
                 draw_centre_line();
 
-                left.update(dt, KeyCode::W, KeyCode::S);
-                right.update(dt, KeyCode::Up, KeyCode::Down);
+                left.update(dt, None);
+                right.update(dt, Some(ball.rect.y + ball.rect.h / 2.0));
                 ball.update(dt);
                 ball.check_paddles(&left, &right);
 
@@ -290,8 +238,19 @@ async fn main() {
                 if is_key_pressed(KeyCode::R) {
                     score = Score::default();
                     ball.reset(1.0);
-                    left = Paddle::new(PADDLE_OFFSET, &paddle_texture);
-                    right = Paddle::new(WINDOW_W - PADDLE_OFFSET - PADDLE_W, &paddle_texture);
+                    left = Paddle::new(
+                        PADDLE_OFFSET,
+                        &paddle_texture,
+                        Controller::Human {
+                            up: KeyCode::W,
+                            down: KeyCode::S,
+                        },
+                    );
+                    right = Paddle::new(
+                        WINDOW_W - PADDLE_OFFSET - PADDLE_W,
+                        &paddle_texture,
+                        Controller::Ai { speed: 250.0 },
+                    );
                     game_state = GameState::Playing;
                 }
             }
